@@ -10,8 +10,9 @@
   body { display:flex; align-items:center; justify-content:center; }
   #stage { position:fixed; inset:0; overflow:hidden; cursor:pointer; background:#9ab5d3;
     -webkit-tap-highlight-color:transparent; user-select:none; }
-  #scene { --w:max(100vw, calc(100vh * 9 / 19.5)); --w:max(100vw, calc(100dvh * 9 / 19.5)); pointer-events:none; position:absolute;
-    width:var(--w); height:calc(var(--w) * 19.5 / 9); left:calc(50% - var(--w) / 2); top:calc(50% - var(--w) * 19.5 / 18); }
+  /* a capa aparece inteira: acompanha a altura visível da tela (em tela deitada fica centralizada) */
+  #scene { --w:min(100vw, calc(100vh / 1.45)); --w:min(100vw, calc(100dvh / 1.45)); pointer-events:none; position:absolute;
+    width:var(--w); height:100%; left:calc(50% - var(--w) / 2); top:0; }
   .layer { position:absolute; inset:0; transform-origin:50% 0; will-change:transform; pointer-events:none; }
   .piece { position:absolute; inset:0; background-size:100% 100%; }
   #back { z-index:1; box-shadow:0 12px 36px rgba(10,20,35,.55); }
@@ -115,7 +116,8 @@ function render(t){
   const open = phase(t,T.aba), rise = phase(t,T.sobe), drop = phase(t,T.desce), page = phase(t,T.pagina);
 
   /* 1. a aba levanta com o selo */
-  $('#seal').style.transform = `scale(${1 - .08*press})`;
+  const aperto = 1 - .08*press, achata = H / (W * 19.5/9);   /* o selo continua redondo */
+  $('#seal').style.transform = `scale(${aperto}, ${aperto / achata})`;
   const angle = 180 * open, top = $('#top');
   top.style.transform = `perspective(${H*3}px) rotateX(${angle}deg)`;
   top.classList.toggle('inside', angle > 90);
