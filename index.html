@@ -136,22 +136,39 @@ const novo = (cls, pai) => { const d = document.createElement('div'); d.classNam
 /* moldura em vídeo com transparência (cor | transparência lado a lado), em loop o tempo todo, sem som.
    Só a moldura se mexe: o fundo em relevo é o da própria página. */
 const arte = document.createElement('video');
-arte.src = 'moldura_alice_alpha.mp4'; arte.muted = true; arte.defaultMuted = true; arte.loop = true; arte.autoplay = true;
+arte.src = 'moldura_alice_v2.mp4'; arte.muted = true; arte.defaultMuted = true; arte.loop = true; arte.autoplay = true;
 arte.playsInline = true; arte.setAttribute('playsinline',''); arte.setAttribute('webkit-playsinline',''); arte.preload = 'auto';
 arte.disablePictureInPicture = true; arte.setAttribute('aria-hidden','true');
 arte.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1';
 document.body.appendChild(arte);
 const tela = document.createElement('canvas'); tela.className = 'moldura'; tela.width = 1056; tela.height = 1920; $('#card').appendChild(tela);
-const gl = tela.getContext('webgl', { premultipliedAlpha:true, alpha:true, antialias:false });
-let desenhaMoldura = () => {};
+const gl = tela.getContext('webgl', { premultipliedAlpha:true, alpha:true, antialias:false, preserveDrawingBuffer:true });
+let desenhaMoldura = () => {}; let lateraisSoltas = 0;   /* 1 quando o cartão é mais estreito que a tela (aí as laterais também precisam dissolver) */
 if (gl) {
   const mk = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const prog = gl.createProgram();
   gl.attachShader(prog, mk(gl.VERTEX_SHADER, 'attribute vec2 p; varying vec2 v; void main(){ v = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }'));
-  gl.attachShader(prog, mk(gl.FRAGMENT_SHADER, `precision mediump float; varying vec2 v; uniform sampler2D t; uniform float w;
-    void main(){ float e = .5/w; float x = clamp(v.x*.5, e, .5-e);
+  gl.attachShader(prog, mk(gl.FRAGMENT_SHADER, `#ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif
+    varying vec2 v; uniform sampler2D t; uniform float w; uniform float sx;
+    float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+      return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
+    void main(){
+      float e = .5/w; float x = clamp(v.x*.5, e, .5-e);
       vec3 c = texture2D(t, vec2(x, v.y)).rgb; float a = texture2D(t, vec2(x+.5, v.y)).r;
-      float f = smoothstep(0., .025, v.y) * smoothstep(0., .025, 1.-v.y);   /* suaviza o corte de cima e de baixo */
+      a = clamp((a - .06) / .88, 0., 1.);            /* limpa o ruído do vídeo: transparente de verdade e opaco de verdade */
+      c = min(c, vec3(a));
+      /* bordas soltas: onde flores e galhos eram cortados reto, dissolve de forma irregular (como colagem) */
+      float dy = min(v.y, 1.-v.y) * 1920.;
+      float dx = min(v.x, 1.-v.x) * 1056.;
+      float oy = 10. + 34.*vn(v*vec2(6.,11.)) + 12.*vn(v*vec2(21.,37.));
+      float ox = 6. + 20.*vn(v*vec2(9.,5.)) + 8.*vn(v*vec2(31.,17.));
+      float f = smoothstep(oy, oy+28., dy);
+      f *= mix(1., smoothstep(ox, ox+22., dx), sx);
       gl_FragColor = vec4(c*f, a*f); }`));
   gl.linkProgram(prog); gl.useProgram(prog);
   const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -161,11 +178,11 @@ if (gl) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.uniform1i(gl.getUniformLocation(prog, 't'), 0);
-  const uw = gl.getUniformLocation(prog, 'w');
+  const uw = gl.getUniformLocation(prog, 'w'), usx = gl.getUniformLocation(prog, 'sx');
   gl.clearColor(0,0,0,0); gl.viewport(0, 0, tela.width, tela.height);
   desenhaMoldura = () => {
     if (arte.readyState < 2 || !arte.videoWidth) return;
-    gl.uniform1f(uw, arte.videoWidth);
+    gl.uniform1f(uw, arte.videoWidth); gl.uniform1f(usx, lateraisSoltas);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, arte);
     gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
@@ -213,6 +230,7 @@ function layout(){
   const VW = $('#stage').clientWidth, VH = $('#stage').clientHeight;
   CW = Math.min(VW, VH / DESENHO * 1.02); CH = CW * DESENHO;
   const card = $('#card'); card.style.width = CW+'px'; card.style.height = CH+'px';
+  lateraisSoltas = CW < VW - 1 ? 1 : 0; ultimoT = -1; if (typeof desenhaMoldura === 'function') desenhaMoldura();
 }
 
 function render(t){
